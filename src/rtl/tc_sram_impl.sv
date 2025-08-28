@@ -19,6 +19,7 @@
 // - impl_in_t:   Implementation-related inputs, such as pseudo-static macro configuration inputs.
 // - impl_out_t:  Implementation-related outputs. This model only supports driving static values.
 // - ImplOutSim:  Static output assumed by `impl_out_t` in behavioral simulation.
+// - Pwr_Sigs:    Parameter to define if "simulated powergating" should be enabled
 //
 // Additional ports:
 // - `impl_i`:  Implementation-related inputs
@@ -41,7 +42,8 @@ module tc_sram_impl #(
   parameter int unsigned BeWidth   = (DataWidth + ByteWidth - 32'd1) / ByteWidth, // ceil_div
   parameter type         addr_t    = logic [AddrWidth-1:0],
   parameter type         data_t    = logic [DataWidth-1:0],
-  parameter type         be_t      = logic [BeWidth-1:0]
+  parameter type         be_t      = logic [BeWidth-1:0],
+  parameter int unsigned Pwr_Sigs  = 0
 ) (
   input  logic                 clk_i,      // Clock
   input  logic                 rst_ni,     // Asynchronous reset active low
@@ -58,27 +60,65 @@ module tc_sram_impl #(
   output data_t [NumPorts-1:0] rdata_o     // read data
 );
 
+  if (Pwr_Sigs) begin
+
+    data_t [NumPorts-1:0] rdata_routed;
+
+    always_comb begin
+      if (impl_i.deepsleep || impl_i.powergate) begin
+        for (int i = 0; i < NumPorts; i++) begin
+          rdata_o[i] = 'x;
+        end
+      end else begin
+        rdata_o = rdata_routed;
+      end
+    end
+
+    tc_sram #(
+    .NumWords     ( NumWords    ),
+    .DataWidth    ( DataWidth   ),
+    .ByteWidth    ( ByteWidth   ),
+    .NumPorts     ( NumPorts    ),
+    .Latency      ( Latency     ),
+    .SimInit      ( SimInit     ),
+    .PrintSimCfg  ( PrintSimCfg ),
+    .ImplKey      ( ImplKey     )
+    ) i_tc_sram (
+      .clk_i,
+      .rst_ni,
+      .req_i,
+      .we_i,
+      .addr_i,
+      .wdata_i,
+      .be_i,
+      .rdata_o(rdata_routed)
+    );
+
+  end else begin
+
   // We drive a static value for `impl_o` in behavioral simulation.
   assign impl_o = ImplOutSim;
 
-  tc_sram #(
-  .NumWords     ( NumWords    ),
-  .DataWidth    ( DataWidth   ),
-  .ByteWidth    ( ByteWidth   ),
-  .NumPorts     ( NumPorts    ),
-  .Latency      ( Latency     ),
-  .SimInit      ( SimInit     ),
-  .PrintSimCfg  ( PrintSimCfg ),
-  .ImplKey      ( ImplKey     )
-  ) i_tc_sram (
-    .clk_i,
-    .rst_ni,
-    .req_i,
-    .we_i,
-    .addr_i,
-    .wdata_i,
-    .be_i,
-    .rdata_o
-  );
+    tc_sram #(
+    .NumWords     ( NumWords    ),
+    .DataWidth    ( DataWidth   ),
+    .ByteWidth    ( ByteWidth   ),
+    .NumPorts     ( NumPorts    ),
+    .Latency      ( Latency     ),
+    .SimInit      ( SimInit     ),
+    .PrintSimCfg  ( PrintSimCfg ),
+    .ImplKey      ( ImplKey     )
+    ) i_tc_sram (
+      .clk_i,
+      .rst_ni,
+      .req_i,
+      .we_i,
+      .addr_i,
+      .wdata_i,
+      .be_i,
+      .rdata_o
+    );
+
+  end
 
 endmodule
