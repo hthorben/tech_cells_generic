@@ -67,7 +67,7 @@ module tc_sram_impl #(
     always_comb begin
       if (impl_i.deepsleep || impl_i.powergate) begin
         for (int i = 0; i < NumPorts; i++) begin
-          rdata_o[i] = 'x;
+          rdata_o[i] = 'z;
         end
       end else begin
         rdata_o = rdata_routed;
